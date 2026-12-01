@@ -11,6 +11,12 @@ import urllib.parse
 import urllib.request
 
 token = os.environ['IG_ACCESS_TOKEN']
+if not token.startswith('IG'):
+    # Facebook/통합 로그인(EAA) 토큰은 이 방식으로 갱신할 수 없음 — 대시보드에서 다시 발급
+    print('Facebook-style (EAA) token: refresh_access_token does not apply, skipping.')
+    with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+        f.write('changed=false\n')
+    sys.exit(0)
 q = urllib.parse.urlencode({'grant_type': 'ig_refresh_token', 'access_token': token})
 try:
     with urllib.request.urlopen(f'https://graph.instagram.com/refresh_access_token?{q}', timeout=60) as r:
