@@ -95,10 +95,11 @@ def find_account():
             except ApiError as e:
                 errors.append(str(e))
             try:
-                me = call('GET', 'me', fatal=False, fields='id,username,user_id')
-                if me.get('username'):
-                    return me.get('user_id') or me['id'], me['username']
-                errors.append(f'{host}: /me has no Instagram username: {sorted(me)}')
+                me = call('GET', 'me', fatal=False, fields='id,name')
+                errors.append(f'{host}: token belongs to Facebook user "{me.get("name")}", not an Instagram account')
+                perms = call('GET', 'me/permissions', fatal=False).get('data', [])
+                granted = [x['permission'] for x in perms if x.get('status') == 'granted']
+                errors.append(f'{host}: granted permissions: {", ".join(granted) or "none"}')
             except ApiError as e:
                 errors.append(str(e))
     sys.exit('Could not find the Instagram account for this token:\n  ' + '\n  '.join(errors))
