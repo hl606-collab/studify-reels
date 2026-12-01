@@ -1,0 +1,44 @@
+name: Post today's reel
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 매일 00:00 UTC = 오후 7시 미국 동부(EST)
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Post this date's reel (YYYY-MM-DD). Empty = today (ET)."
+        required: false
+      dry_run:
+        description: "Only print what would be posted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: post-reel
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post reel
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          POST_DATE: ${{ inputs.date }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: python post_reel.py
+      - name: Record posted reel and clean up old videos
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python cleanup.py
+          git config user.name "studify-bot"
+          git config user.email "studify-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Posted reel $(date -u +%F)"
+          git push
