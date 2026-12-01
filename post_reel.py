@@ -112,6 +112,15 @@ def main():
     if os.environ.get('CHECK_ONLY') == '1':
         user_id, username = find_account()
         print(f'Token OK: @{username} (id {user_id}) via {API}')
+        if API == FB_API:
+            try:
+                d = call('GET', 'debug_token', fatal=False,
+                         input_token=os.environ['IG_ACCESS_TOKEN']).get('data', {})
+                exp = d.get('expires_at') or d.get('data_access_expires_at')
+                print('Token expires:', datetime.fromtimestamp(exp, ZoneInfo('UTC')).date()
+                      if exp else 'never', f'(data access until {d.get("data_access_expires_at")})')
+            except ApiError as e:
+                print('Could not read token expiry:', e)
         return
     today = os.environ.get('POST_DATE') or datetime.now(ZoneInfo('America/New_York')).date().isoformat()
     base = os.environ['PAGES_BASE_URL'].rstrip('/')
