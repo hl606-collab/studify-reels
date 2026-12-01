@@ -46,7 +46,7 @@ def call(method, path, **params):
 
 
 def main():
-    if not os.environ.get('IG_ACCESS_TOKEN'):
+    if not os.environ.get('IG_ACCESS_TOKEN') and os.environ.get('DRY_RUN') != '1':
         print('IG_ACCESS_TOKEN secret is not set yet — skipping.')
         return
     today = os.environ.get('POST_DATE') or datetime.now(ZoneInfo('America/New_York')).date().isoformat()
