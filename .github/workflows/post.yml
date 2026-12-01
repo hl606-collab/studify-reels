@@ -12,6 +12,10 @@ on:
         description: "Only print what would be posted"
         type: boolean
         default: false
+      check_only:
+        description: "Only verify the token / Instagram account (no posting)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,12 +33,14 @@ jobs:
       - name: Post reel
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           POST_DATE: ${{ inputs.date }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          CHECK_ONLY: ${{ inputs.check_only && '1' || '0' }}
         run: python post_reel.py
       - name: Record posted reel and clean up old videos
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.check_only }}
         run: |
           python cleanup.py
           git config user.name "studify-bot"

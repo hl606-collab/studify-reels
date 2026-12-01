@@ -7,8 +7,15 @@ hasn't been posted yet (posted.json):
   2. waits until Instagram has processed it
   3. publishes it and records the media id in posted.json
 
+Works with both token kinds the Meta dashboard hands out:
+  IGAA...  Instagram Login token  -> graph.instagram.com, /me gives user_id
+  EAA...   Facebook/unified token -> graph.facebook.com, the IG business
+           account is found via /me (Instagram-scoped) or the linked Page
+
 Environment:
-  IG_ACCESS_TOKEN  long-lived Instagram user token (GitHub secret)
+  IG_ACCESS_TOKEN  long-lived token (GitHub secret)
+  IG_USER_ID       optional: Instagram business account id (skips lookup)
+  CHECK_ONLY       "1" to only verify the token/account, no posting
   PAGES_BASE_URL   e.g. https://hl606-collab.github.io/studify-reels
   POST_DATE        optional YYYY-MM-DD to post a specific day (manual runs)
   DRY_RUN          "1" to only print what would be posted
@@ -23,12 +30,18 @@ import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-API = 'https://graph.instagram.com/v21.0'
+IG_API = 'https://graph.instagram.com/v21.0'
+FB_API = 'https://graph.facebook.com/v21.0'
+API = IG_API
 HERE = os.path.dirname(os.path.abspath(__file__))
 POSTED = os.path.join(HERE, 'posted.json')
 
 
-def call(method, path, **params):
+class ApiError(Exception):
+    pass
+
+
+def call(method, path, fatal=True, **params):
     params['access_token'] = os.environ['IG_ACCESS_TOKEN']
     data = urllib.parse.urlencode(params).encode()
     url = f'{API}/{path}'
@@ -42,12 +55,62 @@ def call(method, path, **params):
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors='replace')
         # 토큰이 로그에 남지 않게 에러 본문만 출력
-        sys.exit(f'Instagram API error {e.code} on {method} {path}: {body}')
+        msg = f'API error {e.code} on {method} {API}/{path}: {body}'
+        if fatal:
+            sys.exit(msg)
+        raise ApiError(msg)
+
+
+def find_account():
+    """Pick the API host for this token and return (user_id, username)."""
+    global API
+    token = os.environ['IG_ACCESS_TOKEN']
+    hosts = [IG_API, FB_API] if token.startswith('IG') else [FB_API, IG_API]
+    errors = []
+    for host in hosts:
+        API = host
+        if os.environ.get('IG_USER_ID'):
+            try:
+                me = call('GET', os.environ['IG_USER_ID'], fatal=False, fields='id,username')
+                return me['id'], me.get('username')
+            except ApiError as e:
+                errors.append(str(e))
+                continue
+        if host == IG_API:
+            try:
+                me = call('GET', 'me', fatal=False, fields='user_id,username')
+                return me['user_id'], me.get('username')
+            except ApiError as e:
+                errors.append(str(e))
+        else:
+            try:
+                pages = call('GET', 'me/accounts', fatal=False,
+                             fields='name,instagram_business_account{id,username}').get('data', [])
+                for pg in pages:
+                    ig = pg.get('instagram_business_account')
+                    if ig:
+                        return ig['id'], ig.get('username')
+                errors.append(f'{host}: no Facebook Page with a linked Instagram account '
+                              f'({len(pages)} page(s) visible)')
+            except ApiError as e:
+                errors.append(str(e))
+            try:
+                me = call('GET', 'me', fatal=False, fields='id,username,user_id')
+                if me.get('username'):
+                    return me.get('user_id') or me['id'], me['username']
+                errors.append(f'{host}: /me has no Instagram username: {sorted(me)}')
+            except ApiError as e:
+                errors.append(str(e))
+    sys.exit('Could not find the Instagram account for this token:\n  ' + '\n  '.join(errors))
 
 
 def main():
     if not os.environ.get('IG_ACCESS_TOKEN') and os.environ.get('DRY_RUN') != '1':
         print('IG_ACCESS_TOKEN secret is not set yet — skipping.')
+        return
+    if os.environ.get('CHECK_ONLY') == '1':
+        user_id, username = find_account()
+        print(f'Token OK: @{username} (id {user_id}) via {API}')
         return
     today = os.environ.get('POST_DATE') or datetime.now(ZoneInfo('America/New_York')).date().isoformat()
     base = os.environ['PAGES_BASE_URL'].rstrip('/')
@@ -70,13 +133,12 @@ def main():
         print(f'DRY RUN — would post {video_url}')
         return
 
-    me = call('GET', 'me', fields='user_id,username')
-    user_id = me['user_id']
+    user_id, username = find_account()
     params = dict(media_type='REELS', video_url=video_url, caption=row['caption'], share_to_feed='true')
     if cover_url:
         params['cover_url'] = cover_url
     container = call('POST', f'{user_id}/media', **params)['id']
-    print(f'container {container} created for @{me.get("username")}')
+    print(f'container {container} created for @{username} via {API}')
 
     for _ in range(60):  # 최대 10분
         status = call('GET', container, fields='status_code,status').get('status_code')
