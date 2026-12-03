@@ -27,7 +27,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 IG_API = 'https://graph.instagram.com/v21.0'
@@ -127,14 +127,16 @@ def main():
     dry = os.environ.get('DRY_RUN') == '1'
 
     rows = list(csv.DictReader(open(os.path.join(HERE, 'schedule.csv'), newline='')))
-    row = next((r for r in rows if r['date'] == today), None)
-    if row is None:
-        print(f'No reel scheduled for {today}.')
-        return
     posted = json.load(open(POSTED)) if os.path.exists(POSTED) else {}
-    if today in posted:
-        print(f'{today} already posted (media {posted[today]["media_id"]}).')
+    # GitHub 예약 실행은 몇 시간씩 늦어질 수 있어서, 날짜가 넘어가도 전날 영상을 놓치지 않게
+    # '어제~오늘' 중 아직 안 올린 가장 이른 영상을 올림 (수동 날짜 지정 시엔 그 날짜만)
+    days = [today] if os.environ.get('POST_DATE') else [
+        (date.fromisoformat(today) - timedelta(days=1)).isoformat(), today]
+    row = next((r for r in rows if r['date'] in days and r['date'] not in posted), None)
+    if row is None:
+        print(f'Nothing to post for {", ".join(days)} (not scheduled or already posted).')
         return
+    today = row['date']
 
     video_url = f'{base}/videos/{row["video"]}'
     cover_url = f'{base}/covers/{row["cover"]}' if row.get('cover') else None

@@ -2,7 +2,10 @@ name: Post today's reel
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # 매일 00:00 UTC = 오후 7시 미국 동부(EST)
+    # 정각(특히 00:00 UTC)은 GitHub 예약 실행이 몰려 몇 시간씩 밀려서 한산한 분으로.
+    # 두 번째는 첫 실행이 누락됐을 때를 위한 예비 (이미 올렸으면 아무것도 안 함)
+    - cron: "37 23 * * *"  # 23:37 UTC = 오후 6:37 미국 동부(EST)
+    - cron: "37 2 * * *"   # 02:37 UTC = 오후 9:37 미국 동부 (예비)
   workflow_dispatch:
     inputs:
       date:
