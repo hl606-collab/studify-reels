@@ -137,6 +137,12 @@ def main():
         print(f'Nothing to post for {", ".join(days)} (not scheduled or already posted).')
         return
     today = row['date']
+    # 하루에 두 개가 연달아 올라가지 않게: 최근 12시간 안에 올린 게 있으면 다음 실행으로 미룸
+    now = datetime.now(ZoneInfo('UTC'))
+    recent = [v for v in posted.values() if now - datetime.fromisoformat(v['posted_at']) < timedelta(hours=12)]
+    if recent and not os.environ.get('POST_DATE'):
+        print(f'Posted something {recent[-1]["posted_at"]} (<12h ago); {today} will go out on a later run.')
+        return
 
     video_url = f'{base}/videos/{row["video"]}'
     cover_url = f'{base}/covers/{row["cover"]}' if row.get('cover') else None
